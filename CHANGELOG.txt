@@ -296,6 +296,25 @@ v2.54  Public version
          kept out of the public app for now. Ideas and help to bring those
          features back in a finished form are welcome.
        - Screenshots and README updated, contributing notes added.
+v2.55  Less work in the background
+       - The system tab started a new PowerShell every few seconds for
+         the program list and the temperatures (about 15 starts in 30
+         seconds, 18% of one processor core). One helper now stays
+         open and answers each request; it closes itself after 30
+         seconds without a request.
+       - While the window is hidden (tray, minimised), the system, apps
+         and network tabs read nothing. They read again right away
+         when the window is shown. This also holds when Nightdeck was
+         started in the tray and never shown.
+       - Program names and window titles with special characters are
+         now read correctly.
+       - The bars (cpu, memory, ...) were moved at the screen's full
+         rate on every update, 144 times a second on a 144 Hz screen,
+         also when nothing changed. They now move at most 60 times a
+         second, and only when the value changes enough to see.
+       - The animated helmet (title.gif) played 50 pictures a second.
+         It now plays 20 a second: 30 of the 75 pictures, unchanged,
+         in the same 1.5 second loop.
        >> Current version.
 
 

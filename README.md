@@ -4,7 +4,7 @@ A dark control-panel style PC utility for Windows, built with Electron. One wind
 
 ![Nightdeck system tab](docs/screenshots/system.png)
 
-Current version: **v2.54**. The full history is in [CHANGELOG.txt](CHANGELOG.txt).
+Current version: **v2.55**. The full history is in [CHANGELOG.txt](CHANGELOG.txt).
 
 ## What it does
 

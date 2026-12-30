@@ -148,6 +148,49 @@ function run(cmd, args, timeout = 8000) {
   });
 }
 
+// ---- One PowerShell helper that stays open for the values the tabs ask for again and again ----
+// Starting a new PowerShell for every reading (every few seconds) cost a lot of processor time, and
+// Windows Defender checks each start. This one is started when first needed, answers one line per
+// request ("P" = program list, "T" = temperature zones) and closes itself after 30 seconds without a request.
+const HLP_PS = "$ErrorActionPreference='SilentlyContinue'; try { [Console]::OutputEncoding=[Text.Encoding]::UTF8 } catch {};" +
+  " while ($true) { $l=[Console]::In.ReadLine(); if ($l -eq $null) { break }; $o='';" +
+  " if ($l -eq 'P') { $o = Get-Process | Select-Object Name,Id,CPU,WorkingSet64,Path,MainWindowTitle | ConvertTo-Json -Compress }" +
+  " elseif ($l -eq 'T') { $o = Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | Select-Object Name,HighPrecisionTemperature,Temperature | ConvertTo-Json -Compress };" +
+  " [Console]::Out.WriteLine('ND>' + (([string]$o) -replace '[\\r\\n]+',' ')) }";
+let hlp = null, hlpBuf = "", hlpQ = [], hlpIdle = null;
+function hlpKill(p, why) {
+  if (!p) return;
+  if (hlp === p) { hlp = null; hlpBuf = ""; clearTimeout(hlpIdle); for (const q of hlpQ.splice(0)) { clearTimeout(q.t); q.no(new Error("the helper stopped (" + why + ")")); } }
+  try { p.kill(); } catch (e) {}
+}
+function hlpStart() {
+  if (hlp) return hlp;
+  const enc = Buffer.from(HLP_PS, "utf16le").toString("base64");
+  const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  hlp = p; hlpBuf = ""; p.stdout.setEncoding("utf8");
+  p.stdout.on("data", d => {
+    if (hlp !== p) return;
+    hlpBuf += d; let k;
+    while ((k = hlpBuf.indexOf("\n")) >= 0) { // answers come back in the order the requests were sent
+      const line = hlpBuf.slice(0, k).trim(); hlpBuf = hlpBuf.slice(k + 1);
+      if (!line.startsWith("ND>")) continue;
+      const q = hlpQ.shift(); if (q) { clearTimeout(q.t); q.ok(line.slice(3)); }
+    }
+  });
+  p.stdin.on("error", () => {});
+  p.on("exit", () => hlpKill(p, "it ended")); p.on("error", () => hlpKill(p, "it could not start"));
+  return p;
+}
+function hlpAsk(cmd, timeout = 20000) {
+  return new Promise((ok, no) => {
+    if (!WIN) return no(new Error("only available on Windows"));
+    let p; try { p = hlpStart(); } catch (e) { return no(e); }
+    hlpQ.push({ ok, no, t: setTimeout(() => hlpKill(p, "it took too long"), timeout) });
+    try { p.stdin.write(cmd + "\n"); } catch (e) { hlpKill(p, e.message); }
+    clearTimeout(hlpIdle); hlpIdle = setTimeout(() => hlpKill(hlp, "idle"), 30000);
+  });
+}
+
 // ---- Running programs ----
 const PROTECTED = new Set(["system", "idle", "registry", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "lsaiso",
   "svchost", "dwm", "fontdrvhost", "memory compression", "secure system", "explorer", "sihost", "ctfmon", "audiodg", "spoolsv",
@@ -166,10 +209,13 @@ async function fileIcon(file) {
 async function listProcs() {
   let rows = [];
   if (WIN) {
-    const r = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-      "Get-Process | Select-Object Name,Id,CPU,WorkingSet64,Path,MainWindowTitle | ConvertTo-Json -Compress"], 20000);
-    if (!r.out.trim()) throw new Error("could not read the program list");
-    let data = JSON.parse(r.out); if (!Array.isArray(data)) data = [data];
+    let txt = ""; try { txt = await hlpAsk("P"); } catch (e) {}
+    if (!txt.trim()) { // the helper did not answer: read it the old way, with a PowerShell of its own
+      txt = (await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "Get-Process | Select-Object Name,Id,CPU,WorkingSet64,Path,MainWindowTitle | ConvertTo-Json -Compress"], 20000)).out;
+    }
+    if (!txt.trim()) throw new Error("could not read the program list");
+    let data = JSON.parse(txt); if (!Array.isArray(data)) data = [data];
     rows = data.map(p => ({ name: String(p.Name), cpu: Number(p.CPU) || 0, mem: Number(p.WorkingSet64) || 0, path: p.Path ? String(p.Path) : "", title: p.MainWindowTitle ? String(p.MainWindowTitle) : "" }));
   } else {
     const r = await run("ps", ["-eo", "comm=,cputimes=,rss="]);
@@ -702,9 +748,7 @@ async function readTemps() {
       return last;
     })();
     const jobs = [smi];
-    if (WIN) jobs.push(run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-      "Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | " +
-      "Select-Object Name,HighPrecisionTemperature,Temperature | ConvertTo-Json -Compress"], 15000));
+    if (WIN) jobs.push(hlpAsk("T", 15000).then(out => ({ out }), () => ({ out: "" }))); // from the helper that stays open
     const [gpu, zone] = await Promise.all(jobs);
     if (gpu.ok) {
       // the reading can be whole ("49") or decimal ("49.47" / "49,47")
@@ -1484,6 +1528,8 @@ const API = {
     const cpus = os.cpus();
     const disks = listDisks(), disk = disks[0] || null;
     return {
+      // shown: the page cannot tell by itself that the window is hidden when the app was started in the tray
+      shown: !!(main && !main.isDestroyed() && main.isVisible() && !main.isMinimized()),
       cpu: cpuPercent(), memTotal: os.totalmem(), memFree: os.freemem(), uptime: os.uptime(), disk, disks,
       host: os.hostname(), cpuModel: cpus[0] ? cpus[0].model.trim() : "unknown", cores: cpus.length,
       system: (os.version ? os.version() : os.type()) + " (" + os.arch() + ")"
@@ -1627,6 +1673,6 @@ app.setAppUserModelId("Nightdeck.Utility");
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", showAll);
 app.on("before-quit", () => { quitting = true; });
-app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) {} try { if (netPs) netPs.kill(); } catch (e) {} });
+app.on("will-quit", () => { try { globalShortcut.unregisterAll(); } catch (e) {} try { if (netPs) netPs.kill(); } catch (e) {} hlpKill(hlp, "nightdeck is closing"); });
 app.whenReady().then(() => { loadSettings(); createWindows(); applyTray(); capLoad(); applyHotkey(); clipLoad(); setInterval(pollClipboard, 1000); });
 app.on("window-all-closed", () => app.quit());

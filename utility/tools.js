@@ -24,6 +24,10 @@
   const log = m => panel.log(m);
 
   let active = null;
+  // Is the window on screen? document.hidden covers hiding and minimising, but a window that was started
+  // in the tray and never shown still counts as visible to the page, so the app reports it too (in "sys").
+  let winShown = true;
+  const visible = () => !document.hidden && winShown;
   const onTab = {};
   window.ndTabChanged = name => { active = name; store.set("tab", name); if (onTab[name]) onTab[name](); };
 
@@ -78,6 +82,8 @@
     async function tick() {
       try {
         const s = await api("sys");
+        const was = winShown; winShown = s.shown !== false;
+        if (winShown && !was) document.dispatchEvent(new Event("visibilitychange")); // shown for the first time: the tabs read again
         const used = s.memTotal - s.memFree, memPct = used / s.memTotal * 100;
         panel.setMeter("cpu", s.cpu);
         panel.setMeter("mem", memPct, gb(used) + " / " + gb(s.memTotal) + " GB");
@@ -118,14 +124,16 @@
         if (m) panel.setInfo("topmem", m.name + "  (" + size(m.mem) + ")");
       } catch (e) {}
     }
-    top(); setInterval(() => { if (active === "system") top(); }, 5000);
+    top(); setInterval(() => { if (active === "system" && visible()) top(); }, 5000); // nothing is read while the window is hidden
     pane.append(h("div", { class: "nd-row nd-specs" }, btn("copy specs", () => {
       const text = [...pane.querySelectorAll("[data-info]")].filter(r => !/^(uptime|topcpu|topmem)$/.test(r.dataset.info))
         .map(r => r.querySelector("span").textContent + ": " + r.querySelector("output").textContent).join("\n");
       api("copyText", text).then(() => log("system details copied")).catch(e => log("copy failed: " + e.message));
     })));
-    temps(); setInterval(() => { if (active === "system") temps(); }, 5000);
+    temps(); setInterval(() => { if (active === "system" && visible()) temps(); }, 5000);
     tick(); setInterval(tick, 1000);
+    // shown again (from the tray, or after being minimised): read the slower values right away
+    document.addEventListener("visibilitychange", () => { if (visible() && active === "system") { top(); temps(); } });
   })();
 
   /* ---------- running apps ---------- */
@@ -228,7 +236,8 @@
     root.append(h("div", { class: "nd-row" }, search, bAll, status), list,
       h("div", { class: "nd-sub", text: "starts with windows" }), h("div", { class: "nd-row" }, btn("refresh", loadStartup), sNote), sList);
     onTab.apps = () => { load(); loadStartup(); };
-    setInterval(() => { if (active === "apps") load(); }, 3000);
+    setInterval(() => { if (active === "apps" && visible()) load(); }, 3000);
+    document.addEventListener("visibilitychange", () => { if (visible() && active === "apps") load(); });
   })();
 
   /* ---------- network ---------- */
@@ -373,8 +382,8 @@
       loadDetails(); traffic(); ping();
     }
     onTab.network = load;
-    setInterval(() => { if (active === "network") traffic(); }, 1000);
-    setInterval(() => { if (active === "network") ping(); }, 3000);
+    setInterval(() => { if (active === "network" && visible()) traffic(); }, 1000);
+    setInterval(() => { if (active === "network" && visible()) ping(); }, 3000);
     window.addEventListener("online", () => { log("network: online"); if (active === "network") load(); });
     window.addEventListener("offline", () => { log("network: offline"); if (active === "network") load(); });
   })();

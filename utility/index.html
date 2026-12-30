@@ -55,6 +55,10 @@ body.nd-page{-webkit-app-region:drag;user-select:none}
 .nd-title{position:relative;display:inline-block}
 .nd-title::after{content:"";position:absolute;left:100%;top:50%;width:44px;height:44px;margin:-23px 0 0 2px;background:url(title.gif) center/contain no-repeat;mix-blend-mode:screen;pointer-events:none}
 </style>
+<style id="nd-meterstep">
+/* The bars are moved step by step by nightdeck.js; a second, built-in glide on top of that only cost processor time */
+.nd-meterbar i{transition:none}
+</style>
 <style id="nd-tabglow">
 /* Tabs: no box. Selected tab glows green, other tabs glow blue on hover */
 .nd-tab[aria-selected="true"]{background:none;border-color:transparent;box-shadow:none;color:#9bd64a;text-shadow:0 0 10px #9bd64a}
@@ -78,7 +82,7 @@ body.nd-page{-webkit-app-region:drag;user-select:none}
 // One tab per tool. "custom" areas are filled in by tools.js.
 const panel = Nightdeck.create("#app", {
   title: "Nightdeck",
-  version: "v2.54", // bump this with every change
+  version: "v2.55", // bump this with every change
   credit: { text: "\u00a9 2026 ", name: "mvhmuod", url: "https://github.com/mvhmuod" },
   console: false,  // the console lives in its own window
   onLog(msg) { if (window.nightdeckWindow) window.nightdeckWindow.log(msg); },

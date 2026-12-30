@@ -73,19 +73,29 @@
     function setMeter(id, pct, text, hot){
       const m = host.querySelector('[data-meter="' + id + '"]'); if (!m) return;
       pct = Math.max(0, Math.min(100, Number(pct) || 0));
-      m.querySelector("output").textContent = text !== undefined ? text : Math.round(pct) + "%";
+      // Only touch the page when something really changes: every write makes the window draw again.
+      const out = m.querySelector("output"), label = text !== undefined ? text : Math.round(pct) + "%";
+      if (out.textContent !== label) out.textContent = label;
       // Animate the fill, so the colour changes at the moment the bar passes each threshold.
       const bar = m.querySelector("i"), from = m._cur === undefined ? 0 : m._cur, start = performance.now(), ms = 700;
       const paint = v => {
-        bar.style.width = v + "%";
+        const w = v.toFixed(2) + "%"; if (bar.style.width !== w) bar.style.width = w;
         const full = Math.round(v) >= 100;
         bar.classList.toggle("nd-full", full);
         bar.classList.toggle("nd-hot", !full && (hot === undefined ? v > 50 : !!hot));
       };
       cancelAnimationFrame(m._raf);
+      // No animation when nobody can see it (other tab, hidden window) or when the change is too small to see.
+      // Before, every bar was animated on every update at the screen's full rate (144 times a second on a
+      // 144 Hz screen), which kept one processor core busy at about 15%.
+      if (document.hidden || !m.offsetParent || Math.abs(pct - from) < 0.5) { m._cur = pct; paint(pct); return; }
+      let last = 0;
       const step = now => {
-        const t = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - t, 3);
-        m._cur = from + (pct - from) * e; paint(m._cur);
+        const t = Math.min(1, (now - start) / ms);
+        if (t >= 1 || now - last >= 15) { // at most about 60 steps a second
+          last = now; const e = 1 - Math.pow(1 - t, 3);
+          m._cur = from + (pct - from) * e; paint(m._cur);
+        }
         if (t < 1) m._raf = requestAnimationFrame(step);
       };
       m._raf = requestAnimationFrame(step);
