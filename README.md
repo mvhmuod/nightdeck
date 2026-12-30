@@ -1,5 +1,7 @@
 # Nightdeck
 
+> **This is the `beta` branch.** It is the same app as `main` plus the BETA tab (profiles, game mode, gpu details, overlay, screens, command search, schedule, alerts, usage time and remote control). These features are not finished and are not in the release download. To try them, run this branch from source.
+
 A dark control-panel style PC utility for Windows, built with Electron. One window with text tabs on the left, plus a separate console panel that stays glued to its right side and logs everything the app does.
 
 ![Nightdeck system tab](docs/screenshots/system.png)
