@@ -12,7 +12,7 @@
 
 Built with Electron in plain JavaScript. The window has text tabs on the left, plus a separate console panel that stays glued to its right side and logs everything the app does.
 
-Current version: **v2.55**. The full history is in [CHANGELOG.txt](CHANGELOG.txt).
+Current version: **v2.56**. The full history is in [CHANGELOG.txt](CHANGELOG.txt).
 
 ## Download
 
@@ -59,6 +59,7 @@ Inside `utility/`:
 - `nightdeck.js`, `nightdeck.css` - the panel library
 - `tools.js`, `tools.css` - the tool tabs
 - `console.html` - the console panel
+- `fonts/` - the app's fonts, so nothing is loaded from the internet on start
 
 ## Running it
 
@@ -103,3 +104,5 @@ Ideas, bug reports and pull requests are welcome.
 Nightdeck is free software under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). You may use, study, change and share it, but any copy or changed version you share must also be released under GPL-3.0, with its source code and this copyright notice.
 
 The Electron runtime that the packaged app ships with keeps its own MIT license.
+
+The fonts in `utility/fonts/` (Barlow, Barlow Condensed and IBM Plex Mono) are under the SIL Open Font License 1.1; the licence texts are in that folder.

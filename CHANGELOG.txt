@@ -315,6 +315,12 @@ v2.55  Less work in the background
        - The animated helmet (title.gif) played 50 pictures a second.
          It now plays 20 a second: 30 of the 75 pictures, unchanged,
          in the same 1.5 second loop.
+v2.56  Fonts inside the app (30 December 2026)
+       - The three fonts (Barlow, Barlow Condensed, IBM Plex Mono) were
+         loaded from Google Fonts on every start. They are now in the
+         folder "fonts" inside the app, so the window looks the same
+         without internet and nothing is contacted on start.
+       - The fonts' licence (SIL Open Font License) is in the same folder.
        >> Current version.
 
 
